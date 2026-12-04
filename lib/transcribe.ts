@@ -54,16 +54,22 @@ export function groupWordsBySpeaker(
   return lines;
 }
 
-async function fetchDeepgramToken(): Promise<string> {
+async function fetchDeepgramToken(): Promise<{ token: string; scheme: "bearer" | "token" }> {
   const tokenRes = await fetch("/api/dg-token", { cache: "no-store" });
   if (!tokenRes.ok) {
     throw new Error("Failed to get transcription token.");
   }
-  const tokenData = (await tokenRes.json()) as { access_token?: string };
+  const tokenData = (await tokenRes.json()) as {
+    access_token?: string;
+    token_type?: string;
+  };
   if (!tokenData.access_token) {
     throw new Error("Invalid transcription token.");
   }
-  return tokenData.access_token;
+  return {
+    token: tokenData.access_token,
+    scheme: tokenData.token_type === "token" ? "token" : "bearer",
+  };
 }
 
 export async function startTranscription(
@@ -103,7 +109,7 @@ export async function startTranscription(
 
   const connect = async () => {
     if (stopped) return;
-    const token = await fetchDeepgramToken();
+    const { token, scheme } = await fetchDeepgramToken();
     if (stopped) return;
 
     const params = new URLSearchParams({
@@ -117,7 +123,7 @@ export async function startTranscription(
 
     const socket = new WebSocket(
       `wss://api.deepgram.com/v1/listen?${params.toString()}`,
-      ["bearer", token]
+      [scheme, token]
     );
     ws = socket;
 
