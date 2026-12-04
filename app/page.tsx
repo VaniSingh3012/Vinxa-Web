@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DevMicMeter } from "@/components/DevMicMeter";
 
 type AudioSource = "mic" | "tab" | "both";
 
@@ -121,6 +122,8 @@ export default function SetupPage() {
             </select>
           </div>
         </div>
+
+        {process.env.NODE_ENV === "development" && <DevMicMeter />}
       </main>
     </div>
   );
