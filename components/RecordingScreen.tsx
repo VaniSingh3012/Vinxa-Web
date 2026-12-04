@@ -190,6 +190,7 @@ export function RecordingScreen({
           <div
             ref={scrollRef}
             onScroll={handleScroll}
+            aria-live="polite"
             className="flex-1 overflow-y-auto pr-2 space-y-5"
           >
             {lines.length === 0 && !interim ? (
