@@ -47,10 +47,10 @@ function stripCodeFences(raw: string): string {
 }
 
 export async function POST(request: Request) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
-      { error: "ANTHROPIC_API_KEY is not configured" },
+      { error: "GEMINI_API_KEY is not configured" },
       { status: 500 }
     );
   }
@@ -81,20 +81,23 @@ export async function POST(request: Request) {
     : `Transcript lines:\n${transcript}`;
 
   try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "claude-haiku-5-5",
-        max_tokens: 1000,
-        system: SYSTEM_PROMPT,
-        messages: [{ role: "user", content: userContent }],
-      }),
-    });
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ role: "user", parts: [{ text: userContent }] }],
+          generationConfig: {
+            maxOutputTokens: 1000,
+            responseMimeType: "application/json",
+          },
+        }),
+      }
+    );
 
     if (!res.ok) {
       return NextResponse.json(
@@ -104,10 +107,9 @@ export async function POST(request: Request) {
     }
 
     const data = (await res.json()) as {
-      content?: Array<{ type: string; text?: string }>;
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
-    const rawText =
-      data.content?.find((c) => c.type === "text")?.text ?? "";
+    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     const draft = DraftSchema.parse(JSON.parse(stripCodeFences(rawText)));
 
     return NextResponse.json(draft);

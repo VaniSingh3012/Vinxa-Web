@@ -29,7 +29,7 @@ Create `.env.local` in the project root:
 
 ```env
 DEEPGRAM_API_KEY=your_deepgram_api_key
-ANTHROPIC_API_KEY=your_anthropic_api_key
+GEMINI_API_KEY=your_gemini_api_key
 MONGODB_URI=mongodb+srv://...
 WEBHOOK_URL=https://webhook.site/your-id
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
