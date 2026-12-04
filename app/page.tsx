@@ -43,6 +43,7 @@ export default function SetupPage() {
     setElapsed,
     appendLines,
     setInterim,
+    setTranscribeStatus,
     resetSession,
   } = useRecording();
 
@@ -51,11 +52,14 @@ export default function SetupPage() {
   const [captureError, setCaptureError] = useState<string | null>(null);
 
   const captureRef = useRef<AudioCapture | null>(null);
-  const stopTranscribeRef = useRef<(() => void) | null>(null);
+  const stopTranscribeRef = useRef<(() => Promise<void>) | null>(null);
 
-  const stopAll = () => {
-    stopTranscribeRef.current?.();
+  const stopAll = async () => {
+    const stopFn = stopTranscribeRef.current;
     stopTranscribeRef.current = null;
+    if (stopFn) {
+      await stopFn();
+    }
     captureRef.current?.stop();
     captureRef.current = null;
     setIsRecording(false);
@@ -90,6 +94,7 @@ export default function SetupPage() {
         onFinal: (newLines) => appendLines(newLines),
         onInterim: (text) => setInterim(text),
         onStatus: (status, detail) => {
+          setTranscribeStatus(status);
           if (status === "error" && detail) {
             setCaptureError(detail);
           }
@@ -113,7 +118,7 @@ export default function SetupPage() {
   };
 
   if (isRecording) {
-    return <RecordingScreen onStop={stopAll} />;
+    return <RecordingScreen onStop={() => void stopAll()} />;
   }
 
   return (

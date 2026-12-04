@@ -20,7 +20,7 @@ interface RecordingScreenProps {
 }
 
 export function RecordingScreen({ onStop }: RecordingScreenProps) {
-  const { source, elapsed, lines, interim } = useRecording();
+  const { source, elapsed, lines, interim, transcribeStatus } = useRecording();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
 
@@ -59,6 +59,14 @@ export function RecordingScreen({ onStop }: RecordingScreenProps) {
           <span className="px-3 py-1 rounded-pill border border-border bg-card text-[13px] font-medium text-muted">
             {SOURCE_LABELS[source]}
           </span>
+          {transcribeStatus === "reconnecting" && (
+            <span
+              role="status"
+              className="px-3 py-1 rounded-pill bg-accent-tint text-accent text-[13px] font-medium"
+            >
+              Reconnecting
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
