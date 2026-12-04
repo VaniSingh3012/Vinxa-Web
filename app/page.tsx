@@ -1,8 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DevMicMeter } from "@/components/DevMicMeter";
-import { CaptureError, getAudioStream, type AudioSource } from "@/lib/capture";
+import { RecordingScreen } from "@/components/RecordingScreen";
+import {
+  CaptureError,
+  getAudioStream,
+  type AudioCapture,
+  type AudioSource,
+} from "@/lib/capture";
+import { useRecording } from "@/lib/recording-context";
+import { startTranscription } from "@/lib/transcribe";
 
 const SOURCE_OPTIONS: {
   id: AudioSource;
@@ -27,30 +35,86 @@ const SOURCE_OPTIONS: {
 ];
 
 export default function SetupPage() {
-  const [source, setSource] = useState<AudioSource>("both");
+  const {
+    isRecording,
+    source,
+    setSource,
+    setIsRecording,
+    setElapsed,
+    appendLines,
+    setInterim,
+    resetSession,
+  } = useRecording();
+
   const [language, setLanguage] = useState<string>("en");
   const [starting, setStarting] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
+
+  const captureRef = useRef<AudioCapture | null>(null);
+  const stopTranscribeRef = useRef<(() => void) | null>(null);
+
+  const stopAll = () => {
+    stopTranscribeRef.current?.();
+    stopTranscribeRef.current = null;
+    captureRef.current?.stop();
+    captureRef.current = null;
+    setIsRecording(false);
+  };
+
+  useEffect(() => {
+    if (!isRecording) return;
+    const timer = window.setInterval(() => {
+      setElapsed((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isRecording, setElapsed]);
+
+  useEffect(() => {
+    return () => {
+      stopTranscribeRef.current?.();
+      captureRef.current?.stop();
+    };
+  }, []);
 
   const handleStart = async () => {
     setCaptureError(null);
     setStarting(true);
     try {
       const capture = await getAudioStream(source, {
-        onEnded: () => setStarting(false),
+        onEnded: () => stopAll(),
       });
-      // Recording screen wiring comes in later tasks; release immediately for now.
-      capture.stop();
+      captureRef.current = capture;
+      resetSession();
+
+      const stopTranscribe = await startTranscription(capture.stream, {
+        onFinal: (newLines) => appendLines(newLines),
+        onInterim: (text) => setInterim(text),
+        onStatus: (status, detail) => {
+          if (status === "error" && detail) {
+            setCaptureError(detail);
+          }
+        },
+      });
+      stopTranscribeRef.current = stopTranscribe;
+      setIsRecording(true);
     } catch (err) {
+      captureRef.current?.stop();
+      captureRef.current = null;
       setCaptureError(
         err instanceof CaptureError
           ? err.message
-          : "Could not start recording. Please try again."
+          : err instanceof Error
+            ? err.message
+            : "Could not start recording. Please try again."
       );
     } finally {
       setStarting(false);
     }
   };
+
+  if (isRecording) {
+    return <RecordingScreen onStop={stopAll} />;
+  }
 
   return (
     <div className="min-h-screen bg-page text-ink flex flex-col">
