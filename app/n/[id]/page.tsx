@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AskMeetingBox } from "@/components/AskMeetingBox";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
 import { TimeJumpChip } from "@/components/TimeJumpChip";
 import { getNotesCollection } from "@/lib/db";
@@ -186,6 +187,8 @@ async function SharedNotesContent({
             )}
           </section>
         </div>
+
+        <AskMeetingBox noteId={notes.id} lines={notes.lines} />
 
         <section
           aria-label="Transcript"
