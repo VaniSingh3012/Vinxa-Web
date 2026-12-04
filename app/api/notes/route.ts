@@ -16,9 +16,29 @@ const HighlightSchema = z.object({
   label: z.string().optional(),
 });
 
+const DraftSchema = z.object({
+  summary: z.string(),
+  decisions: z.array(
+    z.object({
+      text: z.string(),
+      sourceTime: z.number().nullable(),
+    })
+  ),
+  actionItems: z.array(
+    z.object({
+      task: z.string(),
+      owner: z.string().nullable(),
+      due: z.string().nullable(),
+      sourceTime: z.number().nullable(),
+    })
+  ),
+});
+
 const RequestBodySchema = z.object({
   lines: z.array(LineSchema),
   highlights: z.array(HighlightSchema).default([]),
+  draft: DraftSchema.nullable().optional(),
+  draftFromIndex: z.number().int().min(0).optional(),
 });
 
 const LlmNotesSchema = z.object({
@@ -141,7 +161,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const { lines, highlights } = parsed.data;
+  const { lines, highlights, draft, draftFromIndex } = parsed.data;
   const wordCount = lines
     .map((l) => l.text.trim())
     .join(" ")
@@ -155,12 +175,21 @@ export async function POST(req: Request) {
     );
   }
 
-  const transcript = lines
+  const linesForPrompt =
+    draft && typeof draftFromIndex === "number"
+      ? lines.slice(draftFromIndex)
+      : lines;
+
+  const transcriptBody = linesForPrompt
     .map(
       (l) =>
         `[${fmtTime(l.start)}] (${Math.floor(l.start)}s) Speaker ${l.speaker + 1}: ${l.text}`
     )
     .join("\n");
+
+  const transcript = draft
+    ? `Previous rolling draft:\n${JSON.stringify(draft)}\n\nRemaining transcript lines:\n${transcriptBody || "(none)"}`
+    : transcriptBody;
 
   const highlightsText = highlights
     .map((h) => `[${fmtTime(h.t)}]${h.label ? ` ${h.label}` : ""}`)

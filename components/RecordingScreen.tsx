@@ -35,7 +35,15 @@ export function RecordingScreen({
   showPipTranscript = true,
   onTogglePipTranscript = () => {},
 }: RecordingScreenProps) {
-  const { source, elapsed, lines, interim, transcribeStatus } = useRecording();
+  const { source, elapsed, lines, interim, transcribeStatus, rollingDraft, lastRollingAt } =
+    useRecording();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!lastRollingAt) return;
+    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [lastRollingAt]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
 
@@ -211,15 +219,55 @@ export function RecordingScreen({
 
         <aside
           aria-label="Catch me up"
-          className="rounded-card border border-border bg-card p-6 flex flex-col min-h-[480px] max-h-[calc(100vh-140px)]"
+          className="rounded-card border border-border bg-card p-6 flex flex-col min-h-[480px] max-h-[calc(100vh-140px)] overflow-y-auto"
         >
-          <h2 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted mb-4">
-            Catch me up
-          </h2>
-          <p className="text-[14px] leading-[1.5] text-muted">
-            Summary, decisions, and action items will appear here as the meeting
-            progresses.
-          </p>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">
+              Catch me up
+            </h2>
+            {lastRollingAt && (
+              <span className="text-[12px] text-muted tabular-nums">
+                Updated {Math.max(0, Math.floor((nowMs - lastRollingAt) / 1000))}s ago
+              </span>
+            )}
+          </div>
+          {rollingDraft ? (
+            <div className="space-y-4 text-[14px] leading-[1.5]">
+              <p className="text-ink">{rollingDraft.summary}</p>
+              {rollingDraft.decisions.length > 0 && (
+                <div>
+                  <h3 className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted mb-1.5">
+                    Decisions
+                  </h3>
+                  <ul className="space-y-1 text-ink list-disc pl-4">
+                    {rollingDraft.decisions.map((d, i) => (
+                      <li key={i}>{d.text}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {rollingDraft.actionItems.length > 0 && (
+                <div>
+                  <h3 className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted mb-1.5">
+                    Action items
+                  </h3>
+                  <ul className="space-y-1 text-ink list-disc pl-4">
+                    {rollingDraft.actionItems.map((a, i) => (
+                      <li key={i}>
+                        {a.task}
+                        {a.owner ? ` (${a.owner})` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-[14px] leading-[1.5] text-muted">
+              Summary, decisions, and action items will appear here as the
+              meeting progresses.
+            </p>
+          )}
         </aside>
       </main>
 

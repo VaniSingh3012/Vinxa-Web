@@ -46,12 +46,15 @@ export default function SetupPage() {
     lines,
     interim,
     highlights,
+    rollingDraft,
+    lastRollingIndex,
     setSource,
     setIsRecording,
     setElapsed,
     appendLines,
     setInterim,
     setTranscribeStatus,
+    setRollingState,
     resetSession,
   } = useRecording();
 
@@ -69,8 +72,12 @@ export default function SetupPage() {
   const pipWindowRef = useRef<Window | null>(null);
   const linesRef = useRef(lines);
   const highlightsRef = useRef(highlights);
+  const rollingDraftRef = useRef(rollingDraft);
+  const lastRollingIndexRef = useRef(lastRollingIndex);
   linesRef.current = lines;
   highlightsRef.current = highlights;
+  rollingDraftRef.current = rollingDraft;
+  lastRollingIndexRef.current = lastRollingIndex;
 
   const generateNotes = async () => {
     setNotesError(null);
@@ -82,6 +89,8 @@ export default function SetupPage() {
         body: JSON.stringify({
           lines: linesRef.current,
           highlights: highlightsRef.current,
+          draft: rollingDraftRef.current,
+          draftFromIndex: lastRollingIndexRef.current,
         }),
       });
       const data = (await res.json()) as { id?: string; error?: string };
@@ -116,6 +125,41 @@ export default function SetupPage() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [isRecording, setElapsed]);
+
+  useEffect(() => {
+    if (!isRecording) return;
+    const interval = window.setInterval(async () => {
+      const currentLines = linesRef.current;
+      const fromIndex = lastRollingIndexRef.current;
+      if (currentLines.length <= fromIndex) return;
+
+      try {
+        const res = await fetch("/api/rolling", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lines: currentLines.slice(fromIndex),
+            previousDraft: rollingDraftRef.current,
+          }),
+        });
+        if (!res.ok) return;
+        const draft = (await res.json()) as {
+          summary: string;
+          decisions: { text: string; sourceTime: number | null }[];
+          actionItems: {
+            task: string;
+            owner: string | null;
+            due: string | null;
+            sourceTime: number | null;
+          }[];
+        };
+        setRollingState(draft, currentLines.length);
+      } catch {
+        // Silent failure; retried on next tick
+      }
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, [isRecording, setRollingState]);
 
   useEffect(() => {
     return () => {
