@@ -1,67 +1,125 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState } from "react";
+
+type AudioSource = "mic" | "tab" | "both";
+
+const SOURCE_OPTIONS: {
+  id: AudioSource;
+  title: string;
+  description: string;
+}[] = [
+  {
+    id: "mic",
+    title: "Microphone",
+    description: "Your voice only",
+  },
+  {
+    id: "tab",
+    title: "Meeting tab",
+    description: "Everyone else on the call",
+  },
+  {
+    id: "both",
+    title: "Both",
+    description: "You and the meeting tab",
+  },
+];
+
+export default function SetupPage() {
+  const [source, setSource] = useState<AudioSource>("both");
+  const [language, setLanguage] = useState<string>("en");
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div className="min-h-screen bg-page text-ink flex flex-col">
+      <header className="w-full max-w-[1120px] mx-auto px-6 sm:px-10 pt-8 pb-4 flex items-center justify-between gap-4">
+        <span className="text-[18px] font-bold tracking-tight text-ink">
+          Vinxa
+        </span>
+        <span className="text-[14px] text-muted">
+          Works in Chrome and Edge on desktop
+        </span>
+      </header>
+
+      <main className="w-full max-w-[1120px] mx-auto px-6 sm:px-10 pt-8 pb-16 flex-1">
+        <div className="max-w-[780px]">
+          <h1 className="text-[40px] sm:text-[52px] font-bold leading-[1.1] tracking-[-0.025em] text-ink">
+            Hit record. Get notes before your next meeting.
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-4 text-[18px] leading-[1.5] text-muted max-w-[600px]">
+            No bot joins your call. Vinxa listens through your browser and writes
+            the notes as you talk.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        <fieldset className="mt-10 border-0 p-0 m-0">
+          <legend className="sr-only">Select audio source</legend>
+          <div
+            role="radiogroup"
+            aria-label="Audio source"
+            className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-[960px]"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            {SOURCE_OPTIONS.map((option) => {
+              const selected = source === option.id;
+              return (
+                <label
+                  key={option.id}
+                  className={[
+                    "cursor-pointer rounded-card border px-6 py-5 min-h-[100px] flex flex-col justify-center transition-colors",
+                    "focus-within:outline-none focus-within:ring-2 focus-within:ring-accent focus-within:ring-offset-2 focus-within:ring-offset-page",
+                    selected
+                      ? "border-accent bg-accent-tint"
+                      : "border-border bg-card hover:border-muted/50",
+                  ].join(" ")}
+                >
+                  <input
+                    type="radio"
+                    name="audio-source"
+                    value={option.id}
+                    checked={selected}
+                    onChange={() => setSource(option.id)}
+                    className="sr-only"
+                  />
+                  <span className="text-[16px] font-semibold text-ink">
+                    {option.title}
+                  </span>
+                  <span className="mt-1 text-[15px] text-ink/85">
+                    {option.description}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="mt-6 max-w-[820px] rounded-card border border-border bg-card px-6 py-4 text-[15px] leading-[1.5] text-ink">
+          Chrome will ask what to share. Pick your Google Meet tab and tick{" "}
+          <strong className="font-semibold">Also share tab audio.</strong>
+          <br />
+          There is no link to paste.
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-center gap-6">
+          <button
+            type="button"
+            className="min-h-[44px] px-8 py-3 rounded-pill bg-record text-white text-[16px] font-semibold hover:opacity-95 active:opacity-90 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           >
-            Documentation
-          </a>
+            Start recording
+          </button>
+
+          <div className="flex items-center gap-2 text-[15px] text-muted">
+            <label htmlFor="language-select" className="text-muted">
+              Language:
+            </label>
+            <select
+              id="language-select"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="min-h-[44px] bg-transparent text-ink font-medium rounded-pill px-2 py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+            >
+              <option value="en">English</option>
+            </select>
+          </div>
         </div>
       </main>
     </div>
