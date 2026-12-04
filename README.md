@@ -23,3 +23,24 @@ npm run dev
 ```
 
 Verify environment configuration locally or on Vercel via `GET /api/health`.
+
+## Webhook Integration (`POST /api/webhook`)
+
+Set `WEBHOOK_URL` in your environment to receive action items when clicking **Send to Jira / Azure DevOps** on a shared note page.
+
+Payload shape:
+
+```json
+{
+  "title": "Meeting title",
+  "shareUrl": "https://your-domain/n/<noteId>",
+  "actionItems": [
+    {
+      "task": "Action item description",
+      "owner": "Name or null",
+      "due": "Day/date or null",
+      "sourceTime": 123
+    }
+  ]
+}
+```

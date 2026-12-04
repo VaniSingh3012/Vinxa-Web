@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AskMeetingBox } from "@/components/AskMeetingBox";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
+import { SendWebhookButton } from "@/components/SendWebhookButton";
 import { TimeJumpChip } from "@/components/TimeJumpChip";
 import { getNotesCollection } from "@/lib/db";
 import { fmtTime } from "@/lib/format";
@@ -102,7 +103,10 @@ async function SharedNotesContent({
               Read-only
             </p>
           </div>
-          <CopyLinkButton />
+          <div className="flex flex-wrap items-start gap-3">
+            <SendWebhookButton noteId={notes.id} />
+            <CopyLinkButton />
+          </div>
         </header>
 
         <section
