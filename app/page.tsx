@@ -55,6 +55,7 @@ export default function SetupPage() {
     setInterim,
     setTranscribeStatus,
     setRollingState,
+    addHighlight,
     resetSession,
   } = useRecording();
 
@@ -294,6 +295,7 @@ export default function SetupPage() {
               showTranscript={showPipTranscript}
               onToggleTranscript={handleTogglePipTranscript}
               onStop={() => void stopAll()}
+              onHighlight={() => addHighlight(elapsed)}
               isGenerating={isGenerating}
             />,
             pipContainer

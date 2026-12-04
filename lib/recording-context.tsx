@@ -29,6 +29,7 @@ interface RecordingContextValue {
   setInterim: (text: string) => void;
   setTranscribeStatus: (status: TranscribeStatus) => void;
   setRollingState: (draft: RollingDraft, index: number) => void;
+  addHighlight: (t: number) => void;
   resetSession: () => void;
 }
 
@@ -56,6 +57,10 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
     setRollingDraft(draft);
     setLastRollingIndex(index);
     setLastRollingAt(Date.now());
+  }, []);
+
+  const addHighlight = useCallback((t: number) => {
+    setHighlights((prev) => [...prev, { t }]);
   }, []);
 
   const resetSession = useCallback(() => {
@@ -88,6 +93,7 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         setInterim,
         setTranscribeStatus,
         setRollingState,
+        addHighlight,
         resetSession,
       }}
     >

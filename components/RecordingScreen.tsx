@@ -35,9 +35,28 @@ export function RecordingScreen({
   showPipTranscript = true,
   onTogglePipTranscript = () => {},
 }: RecordingScreenProps) {
-  const { source, elapsed, lines, interim, transcribeStatus, rollingDraft, lastRollingAt } =
-    useRecording();
+  const {
+    source,
+    elapsed,
+    lines,
+    interim,
+    transcribeStatus,
+    rollingDraft,
+    lastRollingAt,
+    addHighlight,
+  } = useRecording();
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [highlightNotice, setHighlightNotice] = useState<string | null>(null);
+
+  const handleHighlight = () => {
+    addHighlight(elapsed);
+    setHighlightNotice(`Highlighted at ${fmtTime(elapsed)}`);
+    window.setTimeout(() => {
+      setHighlightNotice((prev) =>
+        prev === `Highlighted at ${fmtTime(elapsed)}` ? null : prev
+      );
+    }, 2500);
+  };
 
   useEffect(() => {
     if (!lastRollingAt) return;
@@ -93,8 +112,17 @@ export function RecordingScreen({
         </div>
 
         <div className="flex items-center gap-3">
+          {highlightNotice && (
+            <span
+              role="status"
+              className="px-3 py-1 rounded-pill bg-accent-tint text-accent text-[13px] font-medium"
+            >
+              {highlightNotice}
+            </span>
+          )}
           <button
             type="button"
+            onClick={handleHighlight}
             className="min-h-[44px] px-5 py-2 rounded-pill border border-border bg-card text-[14px] font-semibold text-ink hover:bg-page transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           >
             Highlight
@@ -280,6 +308,7 @@ export function RecordingScreen({
             interim={interim}
             showTranscript={showPipTranscript}
             onToggleTranscript={onTogglePipTranscript}
+            onHighlight={handleHighlight}
             onStop={onStop}
             isGenerating={isGenerating}
           />
