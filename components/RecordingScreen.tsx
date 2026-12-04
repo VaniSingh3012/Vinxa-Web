@@ -17,9 +17,17 @@ function speakerColorClass(speaker: number): string {
 
 interface RecordingScreenProps {
   onStop: () => void;
+  isGenerating: boolean;
+  notesError: string | null;
+  onRetry: () => void;
 }
 
-export function RecordingScreen({ onStop }: RecordingScreenProps) {
+export function RecordingScreen({
+  onStop,
+  isGenerating,
+  notesError,
+  onRetry,
+}: RecordingScreenProps) {
   const { source, elapsed, lines, interim, transcribeStatus } = useRecording();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
@@ -79,12 +87,44 @@ export function RecordingScreen({ onStop }: RecordingScreenProps) {
           <button
             type="button"
             onClick={onStop}
-            className="min-h-[44px] px-6 py-2 rounded-pill bg-ink text-white text-[14px] font-semibold hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+            disabled={isGenerating}
+            className="min-h-[44px] px-6 py-2 rounded-pill bg-ink text-white text-[14px] font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           >
-            Stop and get notes
+            {isGenerating ? "Generating notes..." : "Stop and get notes"}
           </button>
         </div>
       </header>
+
+      {(isGenerating || notesError) && (
+        <div className="w-full max-w-[1200px] mx-auto px-6 sm:px-10 pb-4">
+          {isGenerating && (
+            <div
+              role="status"
+              className="rounded-card border border-border bg-card px-5 py-3 text-[14px] font-medium text-ink"
+            >
+              Generating notes... Summarizing transcript and extracting
+              decisions and action items.
+            </div>
+          )}
+          {notesError && (
+            <div
+              role="alert"
+              className="rounded-card border border-record/40 bg-card px-5 py-3 flex flex-wrap items-center justify-between gap-3"
+            >
+              <span className="text-[14px] font-medium text-record">
+                {notesError}
+              </span>
+              <button
+                type="button"
+                onClick={onRetry}
+                className="min-h-[44px] px-5 py-2 rounded-pill bg-ink text-white text-[14px] font-semibold hover:opacity-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <main className="w-full max-w-[1200px] mx-auto px-6 sm:px-10 pb-10 flex-1 grid grid-cols-1 lg:grid-cols-[1.25fr_0.75fr] gap-6 items-stretch">
         <section

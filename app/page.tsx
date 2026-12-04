@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { DevMicMeter } from "@/components/DevMicMeter";
 import { RecordingScreen } from "@/components/RecordingScreen";
 import {
@@ -35,9 +36,12 @@ const SOURCE_OPTIONS: {
 ];
 
 export default function SetupPage() {
+  const router = useRouter();
   const {
     isRecording,
     source,
+    lines,
+    highlights,
     setSource,
     setIsRecording,
     setElapsed,
@@ -49,10 +53,42 @@ export default function SetupPage() {
 
   const [language, setLanguage] = useState<string>("en");
   const [starting, setStarting] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
+  const [notesError, setNotesError] = useState<string | null>(null);
 
   const captureRef = useRef<AudioCapture | null>(null);
   const stopTranscribeRef = useRef<(() => Promise<void>) | null>(null);
+  const linesRef = useRef(lines);
+  const highlightsRef = useRef(highlights);
+  linesRef.current = lines;
+  highlightsRef.current = highlights;
+
+  const generateNotes = async () => {
+    setNotesError(null);
+    setIsGenerating(true);
+    try {
+      const res = await fetch("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lines: linesRef.current,
+          highlights: highlightsRef.current,
+        }),
+      });
+      const data = (await res.json()) as { id?: string; error?: string };
+      if (!res.ok || !data.id) {
+        throw new Error(data.error ?? "Failed to generate notes.");
+      }
+      router.push(`/n/${data.id}`);
+    } catch (err) {
+      setNotesError(
+        err instanceof Error ? err.message : "Failed to generate notes."
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  };
 
   const stopAll = async () => {
     const stopFn = stopTranscribeRef.current;
@@ -62,7 +98,7 @@ export default function SetupPage() {
     }
     captureRef.current?.stop();
     captureRef.current = null;
-    setIsRecording(false);
+    await generateNotes();
   };
 
   useEffect(() => {
@@ -118,7 +154,14 @@ export default function SetupPage() {
   };
 
   if (isRecording) {
-    return <RecordingScreen onStop={() => void stopAll()} />;
+    return (
+      <RecordingScreen
+        onStop={() => void stopAll()}
+        isGenerating={isGenerating}
+        notesError={notesError}
+        onRetry={() => void generateNotes()}
+      />
+    );
   }
 
   return (
@@ -194,7 +237,7 @@ export default function SetupPage() {
           <button
             type="button"
             onClick={() => void handleStart()}
-            disabled={starting}
+            disabled={starting || isGenerating}
             className="min-h-[44px] px-8 py-3 rounded-pill bg-record text-white text-[16px] font-semibold hover:opacity-95 active:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           >
             {starting ? "Starting..." : "Start recording"}

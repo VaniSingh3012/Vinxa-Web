@@ -9,13 +9,14 @@ import {
 } from "react";
 import type { AudioSource } from "./capture";
 import type { TranscribeStatus } from "./transcribe";
-import type { Line } from "./types";
+import type { Highlight, Line } from "./types";
 
 interface RecordingContextValue {
   isRecording: boolean;
   source: AudioSource;
   elapsed: number;
   lines: Line[];
+  highlights: Highlight[];
   interim: string;
   transcribeStatus: TranscribeStatus;
   setSource: (source: AudioSource) => void;
@@ -34,6 +35,7 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
   const [source, setSource] = useState<AudioSource>("both");
   const [elapsed, setElapsed] = useState(0);
   const [lines, setLines] = useState<Line[]>([]);
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [interim, setInterim] = useState("");
   const [transcribeStatus, setTranscribeStatus] =
     useState<TranscribeStatus>("closed");
@@ -46,6 +48,7 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
   const resetSession = useCallback(() => {
     setElapsed(0);
     setLines([]);
+    setHighlights([]);
     setInterim("");
   }, []);
 
@@ -56,6 +59,7 @@ export function RecordingProvider({ children }: { children: ReactNode }) {
         source,
         elapsed,
         lines,
+        highlights,
         interim,
         transcribeStatus,
         setSource,
