@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PipWidget } from "@/components/PipWidget";
 import { fmtTime } from "@/lib/format";
 import { useRecording } from "@/lib/recording-context";
 import type { AudioSource } from "@/lib/capture";
@@ -20,6 +21,9 @@ interface RecordingScreenProps {
   isGenerating: boolean;
   notesError: string | null;
   onRetry: () => void;
+  pipFallback?: boolean;
+  showPipTranscript?: boolean;
+  onTogglePipTranscript?: () => void;
 }
 
 export function RecordingScreen({
@@ -27,8 +31,38 @@ export function RecordingScreen({
   isGenerating,
   notesError,
   onRetry,
+  pipFallback = false,
+  showPipTranscript = true,
+  onTogglePipTranscript = () => {},
 }: RecordingScreenProps) {
-  const { source, elapsed, lines, interim, transcribeStatus } = useRecording();
+  const {
+    source,
+    elapsed,
+    lines,
+    interim,
+    transcribeStatus,
+    rollingDraft,
+    lastRollingAt,
+    addHighlight,
+  } = useRecording();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [highlightNotice, setHighlightNotice] = useState<string | null>(null);
+
+  const handleHighlight = () => {
+    addHighlight(elapsed);
+    setHighlightNotice(`Highlighted at ${fmtTime(elapsed)}`);
+    window.setTimeout(() => {
+      setHighlightNotice((prev) =>
+        prev === `Highlighted at ${fmtTime(elapsed)}` ? null : prev
+      );
+    }, 2500);
+  };
+
+  useEffect(() => {
+    if (!lastRollingAt) return;
+    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [lastRollingAt]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [isScrolledUp, setIsScrolledUp] = useState(false);
 
@@ -78,8 +112,17 @@ export function RecordingScreen({
         </div>
 
         <div className="flex items-center gap-3">
+          {highlightNotice && (
+            <span
+              role="status"
+              className="px-3 py-1 rounded-pill bg-accent-tint text-accent text-[13px] font-medium"
+            >
+              {highlightNotice}
+            </span>
+          )}
           <button
             type="button"
+            onClick={handleHighlight}
             className="min-h-[44px] px-5 py-2 rounded-pill border border-border bg-card text-[14px] font-semibold text-ink hover:bg-page transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           >
             Highlight
@@ -95,8 +138,17 @@ export function RecordingScreen({
         </div>
       </header>
 
-      {(isGenerating || notesError) && (
-        <div className="w-full max-w-[1200px] mx-auto px-6 sm:px-10 pb-4">
+      {(isGenerating || notesError || pipFallback) && (
+        <div className="w-full max-w-[1200px] mx-auto px-6 sm:px-10 pb-4 space-y-3">
+          {pipFallback && (
+            <div
+              role="status"
+              className="rounded-card border border-border bg-card px-5 py-3 text-[13px] font-medium text-muted"
+            >
+              Document Picture-in-Picture is unavailable in this browser. Using
+              the in-page floating widget instead.
+            </div>
+          )}
           {isGenerating && (
             <div
               role="status"
@@ -138,6 +190,7 @@ export function RecordingScreen({
           <div
             ref={scrollRef}
             onScroll={handleScroll}
+            aria-live="polite"
             className="flex-1 overflow-y-auto pr-2 space-y-5"
           >
             {lines.length === 0 && !interim ? (
@@ -195,17 +248,73 @@ export function RecordingScreen({
 
         <aside
           aria-label="Catch me up"
-          className="rounded-card border border-border bg-card p-6 flex flex-col min-h-[480px] max-h-[calc(100vh-140px)]"
+          className="rounded-card border border-border bg-card p-6 flex flex-col min-h-[480px] max-h-[calc(100vh-140px)] overflow-y-auto"
         >
-          <h2 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted mb-4">
-            Catch me up
-          </h2>
-          <p className="text-[14px] leading-[1.5] text-muted">
-            Summary, decisions, and action items will appear here as the meeting
-            progresses.
-          </p>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">
+              Catch me up
+            </h2>
+            {lastRollingAt && (
+              <span className="text-[12px] text-muted tabular-nums">
+                Updated {Math.max(0, Math.floor((nowMs - lastRollingAt) / 1000))}s ago
+              </span>
+            )}
+          </div>
+          {rollingDraft ? (
+            <div className="space-y-4 text-[14px] leading-[1.5]">
+              <p className="text-ink">{rollingDraft.summary}</p>
+              {rollingDraft.decisions.length > 0 && (
+                <div>
+                  <h3 className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted mb-1.5">
+                    Decisions
+                  </h3>
+                  <ul className="space-y-1 text-ink list-disc pl-4">
+                    {rollingDraft.decisions.map((d, i) => (
+                      <li key={i}>{d.text}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {rollingDraft.actionItems.length > 0 && (
+                <div>
+                  <h3 className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted mb-1.5">
+                    Action items
+                  </h3>
+                  <ul className="space-y-1 text-ink list-disc pl-4">
+                    {rollingDraft.actionItems.map((a, i) => (
+                      <li key={i}>
+                        {a.task}
+                        {a.owner ? ` (${a.owner})` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-[14px] leading-[1.5] text-muted">
+              Summary, decisions, and action items will appear here as the
+              meeting progresses.
+            </p>
+          )}
         </aside>
       </main>
+
+      {pipFallback && (
+        <div className="fixed bottom-4 right-4 z-50">
+          <PipWidget
+            isRecording={true}
+            elapsed={elapsed}
+            lines={lines}
+            interim={interim}
+            showTranscript={showPipTranscript}
+            onToggleTranscript={onTogglePipTranscript}
+            onHighlight={handleHighlight}
+            onStop={onStop}
+            isGenerating={isGenerating}
+          />
+        </div>
+      )}
     </div>
   );
 }

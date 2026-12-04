@@ -68,7 +68,8 @@ async function fetchDeepgramToken(): Promise<string> {
 
 export async function startTranscription(
   stream: MediaStream,
-  callbacks: TranscribeCallbacks
+  callbacks: TranscribeCallbacks,
+  language = "en"
 ): Promise<() => Promise<void>> {
   const { onFinal, onInterim, onStatus } = callbacks;
   onStatus?.("connecting");
@@ -107,6 +108,7 @@ export async function startTranscription(
 
     const params = new URLSearchParams({
       model: "nova-3",
+      language,
       diarize: "true",
       interim_results: "true",
       smart_format: "true",

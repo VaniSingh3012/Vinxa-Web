@@ -16,9 +16,30 @@ const HighlightSchema = z.object({
   label: z.string().optional(),
 });
 
+const DraftSchema = z.object({
+  summary: z.string(),
+  decisions: z.array(
+    z.object({
+      text: z.string(),
+      sourceTime: z.number().nullable(),
+    })
+  ),
+  actionItems: z.array(
+    z.object({
+      task: z.string(),
+      owner: z.string().nullable(),
+      due: z.string().nullable(),
+      sourceTime: z.number().nullable(),
+    })
+  ),
+});
+
 const RequestBodySchema = z.object({
   lines: z.array(LineSchema),
   highlights: z.array(HighlightSchema).default([]),
+  draft: DraftSchema.nullable().optional(),
+  draftFromIndex: z.number().int().min(0).optional(),
+  language: z.string().optional(),
 });
 
 const LlmNotesSchema = z.object({
@@ -67,29 +88,32 @@ async function callClaude(
     ? `Transcript:\n${transcript}\n\nHighlights:\n${highlightsText}`
     : `Transcript:\n${transcript}`;
 
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-5-5",
-      max_tokens: 1500,
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userContent }],
-    }),
-  });
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: userContent }] }],
+        generationConfig: {
+          maxOutputTokens: 1500,
+          responseMimeType: "application/json",
+        },
+      }),
+    }
+  );
 
   if (!res.ok) {
-    throw new Error(`Anthropic API error (${res.status})`);
+    throw new Error(`Gemini API error (${res.status})`);
   }
 
   const data = (await res.json()) as {
-    content?: Array<{ type?: string; text?: string }>;
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
   };
-  const textBlock = data.content?.find((c) => c.type === "text")?.text;
+  const textBlock = data.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!textBlock) {
     throw new Error("Empty response from notes model.");
   }
@@ -118,7 +142,7 @@ async function generateNotesWithRetry(
 }
 
 export async function POST(req: Request) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
       { error: "Notes service is not configured." },
@@ -141,7 +165,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const { lines, highlights } = parsed.data;
+  const { lines, highlights, draft, draftFromIndex, language } = parsed.data;
   const wordCount = lines
     .map((l) => l.text.trim())
     .join(" ")
@@ -155,12 +179,26 @@ export async function POST(req: Request) {
     );
   }
 
-  const transcript = lines
+  const linesForPrompt =
+    draft && typeof draftFromIndex === "number"
+      ? lines.slice(draftFromIndex)
+      : lines;
+
+  const transcriptBody = linesForPrompt
     .map(
       (l) =>
         `[${fmtTime(l.start)}] (${Math.floor(l.start)}s) Speaker ${l.speaker + 1}: ${l.text}`
     )
     .join("\n");
+
+  const languageNote =
+    language && language !== "en"
+      ? `\n\nWrite the title, summary, decisions, and action items in the meeting's main language (selected: ${language}).`
+      : "";
+
+  const transcript = draft
+    ? `Previous rolling draft:\n${JSON.stringify(draft)}\n\nRemaining transcript lines:\n${transcriptBody || "(none)"}${languageNote}`
+    : `${transcriptBody}${languageNote}`;
 
   const highlightsText = highlights
     .map((h) => `[${fmtTime(h.t)}]${h.label ? ` ${h.label}` : ""}`)

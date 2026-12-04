@@ -21,6 +21,12 @@ export interface ActionItem {
   sourceTime: number | null;
 }
 
+export interface RollingDraft {
+  summary: string;
+  decisions: SourcedItem[];
+  actionItems: ActionItem[];
+}
+
 export interface Notes {
   id: string;
   title: string;

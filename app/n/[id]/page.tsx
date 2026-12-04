@@ -1,7 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AskMeetingBox } from "@/components/AskMeetingBox";
 import { CopyLinkButton } from "@/components/CopyLinkButton";
+import { SendWebhookButton } from "@/components/SendWebhookButton";
+import { TimeJumpChip } from "@/components/TimeJumpChip";
 import { getNotesCollection } from "@/lib/db";
 import { fmtTime } from "@/lib/format";
 import type { Notes } from "@/lib/types";
@@ -100,7 +103,10 @@ async function SharedNotesContent({
               Read-only
             </p>
           </div>
-          <CopyLinkButton />
+          <div className="flex flex-wrap items-start gap-3">
+            <SendWebhookButton noteId={notes.id} />
+            <CopyLinkButton />
+          </div>
         </header>
 
         <section
@@ -129,12 +135,7 @@ async function SharedNotesContent({
                   <li key={idx} className="text-ink">
                     {item.text}{" "}
                     {item.sourceTime !== null && (
-                      <a
-                        href={`#t-${Math.floor(item.sourceTime)}`}
-                        className="text-accent font-medium hover:underline"
-                      >
-                        at {fmtTime(item.sourceTime)}
-                      </a>
+                      <TimeJumpChip seconds={item.sourceTime} lines={notes.lines} />
                     )}
                   </li>
                 ))}
@@ -159,12 +160,7 @@ async function SharedNotesContent({
                     {item.task}
                     {item.due ? `, due ${item.due}` : ""}{" "}
                     {item.sourceTime !== null && (
-                      <a
-                        href={`#t-${Math.floor(item.sourceTime)}`}
-                        className="text-accent font-medium hover:underline"
-                      >
-                        at {fmtTime(item.sourceTime)}
-                      </a>
+                      <TimeJumpChip seconds={item.sourceTime} lines={notes.lines} />
                     )}
                   </li>
                 ))}
@@ -182,22 +178,21 @@ async function SharedNotesContent({
                 No highlights marked.
               </p>
             ) : (
-              <ul className="mt-3 space-y-3 text-[14px] leading-[1.5]">
+              <div className="mt-3 flex flex-wrap gap-2">
                 {notes.highlights.map((h, idx) => (
-                  <li key={idx} className="text-ink">
-                    <a
-                      href={`#t-${Math.floor(h.t)}`}
-                      className="text-accent font-medium hover:underline"
-                    >
-                      at {fmtTime(h.t)}
-                    </a>{" "}
-                    {h.label ?? "Highlight"}
-                  </li>
+                  <TimeJumpChip
+                    key={idx}
+                    seconds={h.t}
+                    lines={notes.lines}
+                    label={h.label ?? "Highlight"}
+                  />
                 ))}
-              </ul>
+              </div>
             )}
           </section>
         </div>
+
+        <AskMeetingBox noteId={notes.id} lines={notes.lines} />
 
         <section
           aria-label="Transcript"
@@ -210,8 +205,8 @@ async function SharedNotesContent({
             {notes.lines.map((line, idx) => (
               <div
                 key={`${line.start}-${idx}`}
-                id={`t-${Math.floor(line.start)}`}
-                className="flex gap-4 scroll-mt-6"
+                id={`line-${idx}`}
+                className="flex gap-4 scroll-mt-6 transition-colors duration-300 px-2 -mx-2 py-1"
               >
                 <span className="text-[13px] text-muted tabular-nums pt-0.5 w-11 shrink-0">
                   {fmtTime(line.start)}

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { DevMicMeter } from "@/components/DevMicMeter";
 import { RecordingScreen } from "@/components/RecordingScreen";
+import { PipWidget } from "@/components/PipWidget";
 import {
   CaptureError,
   getAudioStream,
@@ -40,29 +42,63 @@ export default function SetupPage() {
   const {
     isRecording,
     source,
+    elapsed,
     lines,
+    interim,
     highlights,
+    rollingDraft,
+    lastRollingIndex,
     setSource,
     setIsRecording,
     setElapsed,
     appendLines,
     setInterim,
     setTranscribeStatus,
+    setRollingState,
+    addHighlight,
     resetSession,
   } = useRecording();
 
   const [language, setLanguage] = useState<string>("en");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("vinxa-language");
+      if (saved && ["en", "hi", "es", "multi"].includes(saved)) {
+        setLanguage(saved);
+      }
+    } catch {
+      // Ignore localStorage errors
+    }
+  }, []);
+
+  const handleLanguageChange = (next: string) => {
+    setLanguage(next);
+    try {
+      window.localStorage.setItem("vinxa-language", next);
+    } catch {
+      // Ignore localStorage errors
+    }
+  };
   const [starting, setStarting] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [notesError, setNotesError] = useState<string | null>(null);
+  const [pipContainer, setPipContainer] = useState<HTMLElement | null>(null);
+  const [pipFallback, setPipFallback] = useState(false);
+  const [showPipTranscript, setShowPipTranscript] = useState(true);
 
   const captureRef = useRef<AudioCapture | null>(null);
   const stopTranscribeRef = useRef<(() => Promise<void>) | null>(null);
+  const pipWindowRef = useRef<Window | null>(null);
   const linesRef = useRef(lines);
   const highlightsRef = useRef(highlights);
+  const rollingDraftRef = useRef(rollingDraft);
+  const lastRollingIndexRef = useRef(lastRollingIndex);
   linesRef.current = lines;
   highlightsRef.current = highlights;
+  rollingDraftRef.current = rollingDraft;
+  lastRollingIndexRef.current = lastRollingIndex;
 
   const generateNotes = async () => {
     setNotesError(null);
@@ -74,6 +110,9 @@ export default function SetupPage() {
         body: JSON.stringify({
           lines: linesRef.current,
           highlights: highlightsRef.current,
+          draft: rollingDraftRef.current,
+          draftFromIndex: lastRollingIndexRef.current,
+          language,
         }),
       });
       const data = (await res.json()) as { id?: string; error?: string };
@@ -110,15 +149,117 @@ export default function SetupPage() {
   }, [isRecording, setElapsed]);
 
   useEffect(() => {
+    if (!isRecording) return;
+    const interval = window.setInterval(async () => {
+      const currentLines = linesRef.current;
+      const fromIndex = lastRollingIndexRef.current;
+      if (currentLines.length <= fromIndex) return;
+
+      try {
+        const res = await fetch("/api/rolling", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lines: currentLines.slice(fromIndex),
+            previousDraft: rollingDraftRef.current,
+          }),
+        });
+        if (!res.ok) return;
+        const draft = (await res.json()) as {
+          summary: string;
+          decisions: { text: string; sourceTime: number | null }[];
+          actionItems: {
+            task: string;
+            owner: string | null;
+            due: string | null;
+            sourceTime: number | null;
+          }[];
+        };
+        setRollingState(draft, currentLines.length);
+      } catch {
+        // Silent failure; retried on next tick
+      }
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, [isRecording, setRollingState]);
+
+  useEffect(() => {
     return () => {
       stopTranscribeRef.current?.();
       captureRef.current?.stop();
     };
   }, []);
 
+  const openPipWindow = async () => {
+    const pipApi = (
+      window as Window & {
+        documentPictureInPicture?: {
+          requestWindow: (opts?: { width?: number; height?: number }) => Promise<Window>;
+        };
+      }
+    ).documentPictureInPicture;
+
+    if (!pipApi) {
+      setPipFallback(true);
+      return;
+    }
+
+    try {
+      const pipWin = await pipApi.requestWindow({ width: 400, height: 220 });
+      pipWindowRef.current = pipWin;
+      setPipFallback(false);
+
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          const cssRules = Array.from(sheet.cssRules)
+            .map((rule) => rule.cssText)
+            .join("\n");
+          const style = pipWin.document.createElement("style");
+          style.textContent = cssRules;
+          pipWin.document.head.appendChild(style);
+        } catch {
+          if (sheet.href) {
+            const link = pipWin.document.createElement("link");
+            link.rel = "stylesheet";
+            link.href = sheet.href;
+            pipWin.document.head.appendChild(link);
+          }
+        }
+      }
+
+      pipWin.document.body.className = "bg-page text-ink m-0 overflow-hidden";
+      const container = pipWin.document.createElement("div");
+      pipWin.document.body.appendChild(container);
+      setPipContainer(container);
+
+      pipWin.addEventListener("pagehide", () => {
+        pipWindowRef.current = null;
+        setPipContainer(null);
+      });
+    } catch {
+      setPipFallback(true);
+    }
+  };
+
+  const handleTogglePipTranscript = () => {
+    setShowPipTranscript((prev) => {
+      const next = !prev;
+      const pipWin = pipWindowRef.current;
+      if (pipWin && !pipWin.closed) {
+        try {
+          pipWin.resizeTo(next ? 400 : 120, next ? 220 : 120);
+        } catch {
+          // Ignore resize restrictions
+        }
+      }
+      return next;
+    });
+  };
+
   const handleStart = async () => {
     setCaptureError(null);
     setStarting(true);
+    void openPipWindow();
     try {
       const capture = await getAudioStream(source, {
         onEnded: () => stopAll(),
@@ -126,16 +267,20 @@ export default function SetupPage() {
       captureRef.current = capture;
       resetSession();
 
-      const stopTranscribe = await startTranscription(capture.stream, {
-        onFinal: (newLines) => appendLines(newLines),
-        onInterim: (text) => setInterim(text),
-        onStatus: (status, detail) => {
-          setTranscribeStatus(status);
-          if (status === "error" && detail) {
-            setCaptureError(detail);
-          }
+      const stopTranscribe = await startTranscription(
+        capture.stream,
+        {
+          onFinal: (newLines) => appendLines(newLines),
+          onInterim: (text) => setInterim(text),
+          onStatus: (status, detail) => {
+            setTranscribeStatus(status);
+            if (status === "error" && detail) {
+              setCaptureError(detail);
+            }
+          },
         },
-      });
+        language
+      );
       stopTranscribeRef.current = stopTranscribe;
       setIsRecording(true);
     } catch (err) {
@@ -155,12 +300,32 @@ export default function SetupPage() {
 
   if (isRecording) {
     return (
-      <RecordingScreen
-        onStop={() => void stopAll()}
-        isGenerating={isGenerating}
-        notesError={notesError}
-        onRetry={() => void generateNotes()}
-      />
+      <>
+        <RecordingScreen
+          onStop={() => void stopAll()}
+          isGenerating={isGenerating}
+          notesError={notesError}
+          onRetry={() => void generateNotes()}
+          pipFallback={pipFallback}
+          showPipTranscript={showPipTranscript}
+          onTogglePipTranscript={handleTogglePipTranscript}
+        />
+        {pipContainer &&
+          createPortal(
+            <PipWidget
+              isRecording={isRecording}
+              elapsed={elapsed}
+              lines={lines}
+              interim={interim}
+              showTranscript={showPipTranscript}
+              onToggleTranscript={handleTogglePipTranscript}
+              onStop={() => void stopAll()}
+              onHighlight={() => addHighlight(elapsed)}
+              isGenerating={isGenerating}
+            />,
+            pipContainer
+          )}
+      </>
     );
   }
 
@@ -250,10 +415,13 @@ export default function SetupPage() {
             <select
               id="language-select"
               value={language}
-              onChange={(e) => setLanguage(e.target.value)}
+              onChange={(e) => handleLanguageChange(e.target.value)}
               className="min-h-[44px] bg-transparent text-ink font-medium rounded-pill px-2 py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
             >
               <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="es">Spanish</option>
+              <option value="multi">Auto (multilingual)</option>
             </select>
           </div>
         </div>
