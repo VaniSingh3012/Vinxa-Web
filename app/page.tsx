@@ -60,6 +60,26 @@ export default function SetupPage() {
   } = useRecording();
 
   const [language, setLanguage] = useState<string>("en");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("vinxa-language");
+      if (saved && ["en", "hi", "es", "multi"].includes(saved)) {
+        setLanguage(saved);
+      }
+    } catch {
+      // Ignore localStorage errors
+    }
+  }, []);
+
+  const handleLanguageChange = (next: string) => {
+    setLanguage(next);
+    try {
+      window.localStorage.setItem("vinxa-language", next);
+    } catch {
+      // Ignore localStorage errors
+    }
+  };
   const [starting, setStarting] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
@@ -92,6 +112,7 @@ export default function SetupPage() {
           highlights: highlightsRef.current,
           draft: rollingDraftRef.current,
           draftFromIndex: lastRollingIndexRef.current,
+          language,
         }),
       });
       const data = (await res.json()) as { id?: string; error?: string };
@@ -246,16 +267,20 @@ export default function SetupPage() {
       captureRef.current = capture;
       resetSession();
 
-      const stopTranscribe = await startTranscription(capture.stream, {
-        onFinal: (newLines) => appendLines(newLines),
-        onInterim: (text) => setInterim(text),
-        onStatus: (status, detail) => {
-          setTranscribeStatus(status);
-          if (status === "error" && detail) {
-            setCaptureError(detail);
-          }
+      const stopTranscribe = await startTranscription(
+        capture.stream,
+        {
+          onFinal: (newLines) => appendLines(newLines),
+          onInterim: (text) => setInterim(text),
+          onStatus: (status, detail) => {
+            setTranscribeStatus(status);
+            if (status === "error" && detail) {
+              setCaptureError(detail);
+            }
+          },
         },
-      });
+        language
+      );
       stopTranscribeRef.current = stopTranscribe;
       setIsRecording(true);
     } catch (err) {
@@ -390,10 +415,13 @@ export default function SetupPage() {
             <select
               id="language-select"
               value={language}
-              onChange={(e) => setLanguage(e.target.value)}
+              onChange={(e) => handleLanguageChange(e.target.value)}
               className="min-h-[44px] bg-transparent text-ink font-medium rounded-pill px-2 py-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
             >
               <option value="en">English</option>
+              <option value="hi">Hindi</option>
+              <option value="es">Spanish</option>
+              <option value="multi">Auto (multilingual)</option>
             </select>
           </div>
         </div>

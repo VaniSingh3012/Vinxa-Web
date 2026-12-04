@@ -39,6 +39,7 @@ const RequestBodySchema = z.object({
   highlights: z.array(HighlightSchema).default([]),
   draft: DraftSchema.nullable().optional(),
   draftFromIndex: z.number().int().min(0).optional(),
+  language: z.string().optional(),
 });
 
 const LlmNotesSchema = z.object({
@@ -161,7 +162,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const { lines, highlights, draft, draftFromIndex } = parsed.data;
+  const { lines, highlights, draft, draftFromIndex, language } = parsed.data;
   const wordCount = lines
     .map((l) => l.text.trim())
     .join(" ")
@@ -187,9 +188,14 @@ export async function POST(req: Request) {
     )
     .join("\n");
 
+  const languageNote =
+    language && language !== "en"
+      ? `\n\nWrite the title, summary, decisions, and action items in the meeting's main language (selected: ${language}).`
+      : "";
+
   const transcript = draft
-    ? `Previous rolling draft:\n${JSON.stringify(draft)}\n\nRemaining transcript lines:\n${transcriptBody || "(none)"}`
-    : transcriptBody;
+    ? `Previous rolling draft:\n${JSON.stringify(draft)}\n\nRemaining transcript lines:\n${transcriptBody || "(none)"}${languageNote}`
+    : `${transcriptBody}${languageNote}`;
 
   const highlightsText = highlights
     .map((h) => `[${fmtTime(h.t)}]${h.label ? ` ${h.label}` : ""}`)
