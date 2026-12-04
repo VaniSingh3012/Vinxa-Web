@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { DevMicMeter } from "@/components/DevMicMeter";
-
-type AudioSource = "mic" | "tab" | "both";
+import { CaptureError, getAudioStream, type AudioSource } from "@/lib/capture";
 
 const SOURCE_OPTIONS: {
   id: AudioSource;
@@ -30,6 +29,28 @@ const SOURCE_OPTIONS: {
 export default function SetupPage() {
   const [source, setSource] = useState<AudioSource>("both");
   const [language, setLanguage] = useState<string>("en");
+  const [starting, setStarting] = useState(false);
+  const [captureError, setCaptureError] = useState<string | null>(null);
+
+  const handleStart = async () => {
+    setCaptureError(null);
+    setStarting(true);
+    try {
+      const capture = await getAudioStream(source, {
+        onEnded: () => setStarting(false),
+      });
+      // Recording screen wiring comes in later tasks; release immediately for now.
+      capture.stop();
+    } catch (err) {
+      setCaptureError(
+        err instanceof CaptureError
+          ? err.message
+          : "Could not start recording. Please try again."
+      );
+    } finally {
+      setStarting(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-page text-ink flex flex-col">
@@ -103,9 +124,11 @@ export default function SetupPage() {
         <div className="mt-8 flex flex-wrap items-center gap-6">
           <button
             type="button"
-            className="min-h-[44px] px-8 py-3 rounded-pill bg-record text-white text-[16px] font-semibold hover:opacity-95 active:opacity-90 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+            onClick={() => void handleStart()}
+            disabled={starting}
+            className="min-h-[44px] px-8 py-3 rounded-pill bg-record text-white text-[16px] font-semibold hover:opacity-95 active:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           >
-            Start recording
+            {starting ? "Starting..." : "Start recording"}
           </button>
 
           <div className="flex items-center gap-2 text-[15px] text-muted">
@@ -122,6 +145,15 @@ export default function SetupPage() {
             </select>
           </div>
         </div>
+
+        {captureError && (
+          <p
+            role="alert"
+            className="mt-4 max-w-[600px] text-[14px] font-medium text-record"
+          >
+            {captureError}
+          </p>
+        )}
 
         {process.env.NODE_ENV === "development" && <DevMicMeter />}
       </main>

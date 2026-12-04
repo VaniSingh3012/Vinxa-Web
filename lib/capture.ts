@@ -4,6 +4,7 @@ export type CaptureErrorCode =
   | "PERMISSION_DENIED"
   | "NOT_FOUND"
   | "NOT_SUPPORTED"
+  | "NO_TAB_AUDIO"
   | "UNKNOWN";
 
 export class CaptureError extends Error {
@@ -21,7 +22,18 @@ export interface AudioCapture {
   stop(): void;
 }
 
-function mapMediaError(err: unknown): CaptureError {
+export interface GetAudioStreamOptions {
+  onEnded?: () => void;
+}
+
+function stopTracks(stream: MediaStream | null) {
+  if (!stream) return;
+  for (const track of stream.getTracks()) {
+    track.stop();
+  }
+}
+
+function mapMediaError(err: unknown, fallback: string): CaptureError {
   if (err instanceof CaptureError) {
     return err;
   }
@@ -29,23 +41,23 @@ function mapMediaError(err: unknown): CaptureError {
     if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
       return new CaptureError(
         "PERMISSION_DENIED",
-        "Microphone permission was denied. Allow microphone access in your browser and try again."
+        "Permission was denied. Allow access in your browser and try again."
       );
     }
     if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
       return new CaptureError(
         "NOT_FOUND",
-        "No microphone was found. Connect a microphone and try again."
+        "No audio device was found. Check your microphone and try again."
       );
     }
   }
-  const message =
-    err instanceof Error ? err.message : "Failed to access microphone.";
+  const message = err instanceof Error ? err.message : fallback;
   return new CaptureError("UNKNOWN", message);
 }
 
 export async function getAudioStream(
-  source: AudioSource
+  source: AudioSource,
+  options?: GetAudioStreamOptions
 ): Promise<AudioCapture> {
   if (
     typeof navigator === "undefined" ||
@@ -58,42 +70,90 @@ export async function getAudioStream(
     );
   }
 
-  if (source !== "mic") {
+  const needsMic = source === "mic" || source === "both";
+  const needsTab = source === "tab" || source === "both";
+
+  if (needsTab && typeof navigator.mediaDevices.getDisplayMedia !== "function") {
     throw new CaptureError(
       "NOT_SUPPORTED",
-      "Tab audio capture is not implemented yet. Select Microphone to test."
+      "Tab audio capture is not supported in this browser."
     );
   }
 
-  let micStream: MediaStream;
+  let micStream: MediaStream | null = null;
+  let displayStream: MediaStream | null = null;
+
   try {
-    micStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true },
-    });
+    if (needsTab) {
+      displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: true,
+      });
+
+      if (displayStream.getAudioTracks().length === 0) {
+        stopTracks(displayStream);
+        throw new CaptureError(
+          "NO_TAB_AUDIO",
+          'Pick a Chrome tab and tick "Also share tab audio"'
+        );
+      }
+    }
+
+    if (needsMic) {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true },
+      });
+    }
   } catch (err) {
-    throw mapMediaError(err);
+    stopTracks(displayStream);
+    stopTracks(micStream);
+    throw mapMediaError(err, "Failed to start audio capture.");
   }
 
   const ctx = new AudioContext();
   const destination = ctx.createMediaStreamDestination();
-  const micNode = ctx.createMediaStreamSource(micStream);
-  micNode.connect(destination);
+  const nodes: MediaStreamAudioSourceNode[] = [];
+
+  if (micStream) {
+    const micNode = ctx.createMediaStreamSource(micStream);
+    micNode.connect(destination);
+    nodes.push(micNode);
+  }
+
+  if (displayStream) {
+    const tabAudioStream = new MediaStream(displayStream.getAudioTracks());
+    const tabNode = ctx.createMediaStreamSource(tabAudioStream);
+    tabNode.connect(destination);
+    nodes.push(tabNode);
+  }
 
   let stopped = false;
 
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    stopTracks(micStream);
+    stopTracks(displayStream);
+    stopTracks(destination.stream);
+    for (const node of nodes) {
+      node.disconnect();
+    }
+    void ctx.close();
+  };
+
+  if (displayStream) {
+    const handleEnded = () => {
+      if (stopped) return;
+      stop();
+      options?.onEnded?.();
+    };
+    for (const track of displayStream.getTracks()) {
+      track.addEventListener("ended", handleEnded, { once: true });
+    }
+  }
+
   return {
     stream: destination.stream,
-    stop() {
-      if (stopped) return;
-      stopped = true;
-      for (const track of micStream.getTracks()) {
-        track.stop();
-      }
-      for (const track of destination.stream.getTracks()) {
-        track.stop();
-      }
-      micNode.disconnect();
-      void ctx.close();
-    },
+    stop,
   };
 }
